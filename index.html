@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>宇宙的舞蹈 - 粒子可视化故事</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background-color: #050508; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        canvas { display: block; width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        /* UI 叠加层 */
+        #ui-overlay {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            z-index: 10;
+            pointer-events: none;
+            color: rgba(255, 255, 255, 0.85);
+            max-width: 400px;
+        }
+        h1 { font-size: 20px; font-weight: 400; letter-spacing: 2px; margin-bottom: 8px; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.3); }
+        p #story-text { font-size: 14px; line-height: 1.6; color: #a0a5b5; transition: all 0.5s ease; }
+        
+        #stage-indicator {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            z-index: 10;
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 12px;
+            letter-spacing: 1px;
+        }
+        .highlight { color: #64dfdf; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-overlay">
+        <h1 id="story-title">宇宙的舞蹈</h1>
+        <p id="story-text">正在初始化量子场...</p>
+    </div>
+
+    <div id="stage-indicator">当前纪元: <span id="stage-name" class="highlight">混沌起点</span></div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const storyText = document.getElementById('story-text');
+        const stageName = document.getElementById('stage-name');
+
+        // 响应式画布
+        function resize() {
+            canvas.width = window.innerWidth * window.devicePixelRatio;
+            canvas.height = window.innerHeight * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // 故事文本和阶段配置
+        const stages = [
+            { name: "混沌起点 (Chaos)", text: "最初，宇宙是一片纯粹的无序。粒子在量子噪声的抚摸下盲目地漂流，孕育着未知的可能。", duration: 7000 },
+            { name: "微观聚合 (Clustering)", text: "引力开始觉醒。微小的粒子在虚空中感知到彼此的呼吸，开始试探性地聚集成最初的星云核心。", duration: 8000 },
+            { name: "吸引与旋律 (The Attractor)", text: "秩序确立。几何的法则编织出优雅的 Clifford 轨道，粒子化作宇宙交响乐中跳动的音符。", duration: 10000 },
+            { name: "宏观结构 (Galaxy Spiral)", text: "演化的顶点。无尽的粒子收拢成宏大的螺旋星系，文明与生命在数学的严丝合缝中诞生。试着触摸屏幕来引导它们。", duration: 12000 }
+        ];
+
+        let currentStage = 0;
+        let stageTimer = 0;
+        const PARTICLE_COUNT = 3500; // 兼顾 iPad 性能与视觉厚度
+        const particles = [];
+
+        // 鼠标/触控交互状态
+        const mouse = { x: null, y: null, active: false, targetRadius: 0 };
+
+        // 简单的伪随机噪声（替代复杂的 Perlin 库以保持单文件纯净）
+        function simpleNoise(x, y, t) {
+            return Math.sin(x * 0.005 + t) * Math.cos(y * 0.005 - t);
+        }
+
+        // 初始化粒子
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+            particles.push({
+                x: Math.random() * window.innerWidth,
+                y: Math.random() * window.innerHeight,
+                vx: 0,
+                vy: 0,
+                baseSize: Math.random() * 1.2 + 0.5,
+                size: 1,
+                // 给粒子分配不同的基础颜色属性 (HSL)
+                hue: Math.random() > 0.5 ? 190 + Math.random() * 30 : 260 + Math.random() * 40, // 电子蓝 与 星云紫
+                brightness: Math.random() * 40 + 50,
+                alpha: Math.random() * 0.5 + 0.3,
+                // 用于吸引子阶段的独立坐标系
+                cx: (Math.random() - 0.5) * 4,
+                cy: (Math.random() - 0.5) * 4
+            });
+        }
+
+        // 切换叙事故事
+        function updateStory() {
+            const config = stages[currentStage];
+            stageName.innerText = config.name;
+            storyText.style.opacity = 0;
+            setTimeout(() => {
+                storyText.innerText = config.text;
+                storyText.style.opacity = 1;
+            }, 500);
+        }
+        updateStory();
+
+        let lastTime = 0;
+        let globalTime = 0;
+
+        // 核心动力学渲染循环
+        function animate(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            let dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+            globalTime += 0.01;
+
+            // 阶段计时器更新
+            stageTimer += dt * 1000;
+            if (stageTimer >= stages[currentStage].duration) {
+                stageTimer = 0;
+                currentStage = (currentStage + 1) % stages.length;
+                updateStory();
+            }
+
+            // 艺术尾迹：通过微弱的不透明度叠加实现粒子拖尾，形成“五线谱”拉丝质感
+            ctx.fillStyle = 'rgba(5, 5, 8, 0.12)';
+            ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const centerX = w / 2;
+            const centerY = h / 2;
+
+            for (let i = 0; i < particles.length; i++) {
+                let p = particles[i];
+
+                // 物理法则切换：核心数学逻辑
+                if (currentStage === 0) {
+                    // 1. 混沌起点：噪声场速度控制
+                    let angle = simpleNoise(p.x, p.y, globalTime) * Math.PI * 2;
+                    p.vx += Math.cos(angle) * 0.15;
+                    p.vy += Math.sin(angle) * 0.15;
+                    p.vx *= 0.95;
+                    p.vy *= 0.95;
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.size = p.baseSize;
+                } 
+                else if (currentStage === 1) {
+                    // 2. 微观聚合：向局部几个伪星云核（用正弦函数模拟）坍缩
+                    let coreX = centerX + Math.sin(i % 5 + globalTime) * (w * 0.25);
+                    let coreY = centerY + Math.cos(i % 3 + globalTime) * (h * 0.25);
+                    let dx = coreX - p.x;
+                    let dy = coreY - p.y;
+                    let dist = Math.sqrt(dx * dx + dy * dy);
+                    p.vx += (dx / dist) * 0.2;
+                    p.vy += (dy / dist) * 0.2;
+                    p.vx *= 0.92;
+                    p.vy *= 0.92;
+                    p.x += p.vx;
+                    p.y += p.vy;
+                } 
+                else if (currentStage === 2) {
+                    // 3. 吸引与旋律：Clifford 吸引子混沌迭代
+                    // 参数随时间平滑微调以让结构动态扭曲
+                    let a = -1.4 + Math.sin(globalTime * 0.2) * 0.1;
+                    let b = 1.6 + Math.cos(globalTime * 0.2) * 0.1;
+                    let c = 1.0;
+                    let d = 0.7;
+
+                    let nextX = Math.sin(a * p.cy) + c * Math.cos(a * p.cx);
+                    let nextY = Math.sin(b * p.cx) + d * Math.cos(b * p.cy);
+                    
+                    p.cx = nextX;
+                    p.cy = nextY;
+
+                    // 将数学空间的坐标线性映射映射到屏幕像素
+                    let targetScreenX = centerX + p.cx * (w * 0.18);
+                    let targetScreenY = centerY + p.cy * (h * 0.22);
+
+                    p.x += (targetScreenX - p.x) * 0.1;
+                    p.y += (targetScreenY - p.y) * 0.1;
+                } 
+                else if (currentStage === 3) {
+                    // 4. 宏观螺旋星系：对数螺旋形态力场
+                    let dx = p.x - centerX;
+                    let dy = p.y - centerY;
+                    let r = Math.sqrt(dx * dx + dy * dy) || 1;
+                    
+                    // 向心力 + 切向旋转力
+                    let theta = Math.atan2(dy, dx);
+                    let speed = 2.5; 
+                    p.vx = -Math.sin(theta) * speed + (centerX - p.x) * 0.01;
+                    p.vy = Math.cos(theta) * speed + (centerY - p.y) * 0.01;
+
+                    p.x += p.vx;
+                    p.y += p.vy;
+                }
+
+                // 统一的鼠标/触控交互逻辑（强引力扰动）
+                if (mouse.active && mouse.x !== null) {
+                    let mDx = mouse.x - p.x;
+                    let mDy = mouse.y - p.y;
+                    let mDist = Math.sqrt(mDx * mDx + mDy * mDy);
+                    if (mDist < 200) {
+                        let force = (200 - mDist) / 200;
+                        p.x += (mDx / mDist) * force * 8;
+                        p.y += (mDy / mDist) * force * 8;
+                        // 受到交互的粒子临时变亮、变红
+                        p.size = p.baseSize * 2;
+                    }
+                }
+
+                // 边界处理：防止粒子飞出画布彻底失踪
+                if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) {
+                    if (currentStage !== 2) {
+                        p.x = Math.random() * w;
+                        p.y = Math.random() * h;
+                        p.vx = 0;
+                        p.vy = 0;
+                    }
+                }
+
+                // 动态色彩映射：基于粒子速度或位置使其散发高丝发光感
+                let speedMag = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+                let dynamicHue = p.hue + (speedMag * 5); // 运动越快颜色越向高频演变
+                
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = `hsla(${dynamicHue}, 85%, ${p.brightness}%, ${p.alpha})`;
+                ctx.fill();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // 监听交互事件（兼容 PC 鼠标与 iPad 触控）
+        function setMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            mouse.x = clientX - rect.left;
+            mouse.y = clientY - rect.top;
+        }
+
+        window.addEventListener('mousedown', (e) => { mouse.active = true; setMousePos(e); });
+        window.addEventListener('mousemove', (e) => { if (mouse.active) setMousePos(e); });
+        window.addEventListener('mouseup', () => { mouse.active = false; });
+
+        window.addEventListener('touchstart', (e) => { mouse.active = true; setMousePos(e); });
+        window.addEventListener('touchmove', (e) => { if (mouse.active) setMousePos(e); });
+        window.addEventListener('touchend', () => { mouse.active = false; });
+
+        // 启动宇宙
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
